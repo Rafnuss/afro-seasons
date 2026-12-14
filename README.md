@@ -20,6 +20,10 @@ An interactive map of the average seasonal cycle of vegetation greenness (NDVI) 
 
 Each bird's popup links to its source data package; please cite those packages when using the tracks. Daily values are a smooth periodic curve through the period means. Geolocator positions carry errors of tens to a few hundred kilometres.
 
+## Rebuilding the data
+
+The scripts in [`scripts/`](scripts/) download the sources and rebuild everything in `data/`; see [scripts/README.md](scripts/README.md).
+
 ## Files
 
 `index.html` is the whole app (Leaflet 1.9.4 from cdnjs). `data/` holds the NDVI (`p00–p22.png`) and rainfall (`r00–r35.png`) climatologies as lossless 8-bit PNGs, `meta.json` (grid), `geo.json` (borders) and `tracks.json` (bird positions).
