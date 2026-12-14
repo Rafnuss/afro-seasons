@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Afro-Seasons: migratory birds and the seasonal cycle of Africa</title>
+<meta name="claude:search" content="Full-screen interactive map of the average yearly cycle of vegetation greenness (NDVI) and rainfall across Africa, animated day by day, with geolocator tracks of migratory birds linked to the Ngulia ringing station in Kenya. Drop pins to compare seasonal curves and bird presence, open key stopover sites with literature, and tune layers, colours, animation and bird filters in a settings drawer. A phenology and bird migration explorer.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--map:#0d1210;--glass:#121815e8;--glass2:#1a221ef2;--ink:#e6ece8;--mute:#9aa8a0;--line:#2a3530;--acc:#9fd36a;--rain:#5fc4f0;--bird:#ffd23f;--hot:#ff2e7e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--map);color:var(--ink);font:14.5px/1.5 Inter,system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:9px;border:1px solid var(--line);background:var(--glass2);min-height:40px;padding:0 12px}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+h1{font:600 17px/1.15 'Space Grotesk',Inter,sans-serif;margin:0}
+h2{font:600 19px/1.2 'Space Grotesk',Inter,sans-serif;margin:0 0 6px}
+h3{font:600 15px/1.25 'Space Grotesk',Inter,sans-serif;margin:16px 0 6px}
+a{color:#9fd8ff}
+#map{position:fixed;inset:0;background:var(--map)}
+.leaflet-container{font:inherit;cursor:crosshair;background:var(--map)}
+.leaflet-control-zoom a{background:var(--glass2)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(6px);box-shadow:0 8px 30px #0006}
+/* top bar */
+.top{position:fixed;left:12px;right:12px;top:12px;z-index:800;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+body:not(.nopanel) .top{right:calc(var(--pw) + 24px)}
+.brand{padding:10px 14px;display:grid;gap:2px}
+.brand .date{font:600 clamp(24px,3.6vw,38px)/1 'Space Grotesk',sans-serif;color:#fff;margin-top:4px}
+.brand .bc{font-size:13px;color:var(--bird);min-height:18px}
+.tbtns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding:6px}
+.tbtns button{display:flex;align-items:center;gap:6px}
+.tbtns button[aria-pressed=true]{background:var(--ink);color:var(--map)}
+.ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* bottom controls */
+.ctl{position:fixed;left:12px;bottom:12px;right:calc(var(--pw) + 24px);z-index:800;padding:10px 14px 12px;display:grid;gap:8px}
+body.nopanel .ctl{right:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.play{width:44px;height:44px;padding:0;border:0;background:#fff;color:var(--map);font-size:17px;display:grid;place-items:center}
+.seg{display:flex;background:#ffffff12;border-radius:10px;padding:3px;border:1px solid var(--line)}
+.seg button{border:0;background:none;min-height:36px;padding:0 11px;color:#cfd8d3}
+.seg button[aria-pressed=true]{background:#fff;color:var(--map)}
+.layer button[data-l=ndvi][aria-pressed=true]{background:var(--acc)}
+.layer button[data-l=rain][aria-pressed=true]{background:var(--rain)}
+#birds[aria-pressed=true]{background:var(--bird);color:var(--map);border-color:var(--bird)}
+.legend{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:12px;color:#cfd8d3}
+.legend .bar{width:180px;height:10px;border-radius:5px}
+.legend .tk{position:relative;height:14px;width:180px}
+.legend .tk span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.legend .tk span:first-child{transform:none}.legend .tk span:last-child{transform:translateX(-100%)}
+.tl input{width:100%;margin:0;accent-color:var(--acc);height:22px}
+.months{display:flex;font-size:11px;color:#aab6af}.months span{flex:1;text-align:center}
+/* chart panel */
+:root{--pw:400px}
+.panel{position:fixed;right:12px;top:12px;bottom:12px;width:var(--pw);z-index:850;display:flex;flex-direction:column;overflow:hidden}
+body.nopanel .panel{display:none}
+.panel .hd{display:flex;align-items:center;gap:8px;padding:12px 12px 8px 16px}
+.panel .hd h2{margin:0;font-size:16px;flex:1}
+.panel .body{overflow:auto;padding:0 16px 16px}
+#chart{width:100%;height:230px;display:block;touch-action:none;cursor:ew-resize}
+#chart text{fill:var(--mute);font-size:11px}
+.cap{font-size:12.5px;color:var(--mute);margin:4px 0 8px}
+.pins{list-style:none;margin:0;padding:0}
+.pins li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff;display:inline-block}
+.pins b{font-weight:600}.pins small{display:block;color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}
+.pins small i{font-style:normal;color:var(--ink)}
+.x{width:36px;min-height:36px;padding:0}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.empty{color:var(--mute)}
+.ev{margin-top:4px;font-size:13px}.ev summary{cursor:pointer;color:var(--ink);min-height:28px;display:flex;align-items:center}.ev p{margin:4px 0 0;color:#cfd8d3}
+/* drawer */
+.drawer{position:fixed;top:0;bottom:0;right:0;width:min(420px,100%);z-index:1000;background:#111613f7;border-left:1px solid var(--line);transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer .hd{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.drawer .hd h2{flex:1;margin:0}
+.drawer .body{overflow:auto;padding:4px 16px 24px}
+fieldset{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:10px 0 0}
+legend{font:600 14px 'Space Grotesk',sans-serif;color:var(--ink);padding:0;margin-bottom:6px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;margin:8px 0}
+.f label{font-size:14px}
+.f output{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px;text-align:right;min-width:64px}
+.f select{grid-column:1/-1;width:100%;min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--glass2);padding:0 10px}
+.f input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:24px;margin:0}
+.chk{display:flex;gap:10px;align-items:center;min-height:36px;font-size:14px;cursor:pointer}
+.chk input,.spp input{width:18px;height:18px;accent-color:var(--acc);flex:none}
+.spp{list-style:none;margin:6px 0 0;padding:0}
+.spp label{display:grid;grid-template-columns:18px 12px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;cursor:pointer}
+.spp .sw{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1.5px #0008}
+.spp small{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.chips button{min-height:36px;padding:0 11px;font-size:13.5px;display:flex;gap:6px;align-items:center}.chips button[aria-pressed=true]{background:var(--ink);color:var(--map)}.chips i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.sg{margin-top:10px}.sg>label{display:flex;gap:10px;align-items:center;font-weight:600;font-size:13.5px;min-height:34px;cursor:pointer;border-bottom:1px solid var(--line)}.sg>label input{width:18px;height:18px;accent-color:var(--acc)}.sg>label small{margin-left:auto;color:var(--mute);font-weight:400}.spp em{font-style:normal;color:var(--mute);font-size:12px}
+.hint{font-size:12.5px;color:var(--mute);margin:2px 0 0}
+/* modal */
+.scrim{position:fixed;inset:0;background:#000a;z-index:1100;display:none;place-items:center;padding:16px}
+.scrim.open{display:grid}
+.modal{width:min(860px,100%);max-height:min(88vh,900px);display:flex;flex-direction:column;background:#111613;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.modal .hd{display:flex;align-items:center;gap:8px;padding:12px 12px 0 18px}
+.modal .hd h2{flex:1;margin:0}
+.tabs{display:flex;gap:4px;padding:10px 14px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;border-radius:8px 8px 0 0;background:none;color:var(--mute);flex:none}
+.tabs button[aria-selected=true]{background:#1d2622;color:var(--ink)}
+.modal .body{overflow:auto;padding:16px 18px 22px}
+.modal p,.modal li{max-width:72ch}
+.sites{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+.sites li{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#161d1a}
+.sites .sh{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.sites b{font-weight:600}.sites .when{display:block;color:var(--mute);font-size:13px}
+.sites p{margin:6px 0 0;font-size:14px}.refs{font-size:12.5px;color:var(--mute)}.refs a{color:inherit}
+.sites button{min-height:36px;flex:none;font-size:13.5px}
+.sites button[aria-pressed=true]{background:var(--ink);color:var(--map)}
+.refl li{margin:4px 0}
+.hover{position:fixed;z-index:820;left:50%;transform:translateX(-50%);top:14px;background:#0d1210e0;color:#dfe7e2;font-size:13px;padding:6px 10px;border-radius:8px;pointer-events:none;display:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.msg{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:1200;background:#0d1210f0;color:#fff;padding:8px 14px;border-radius:8px;font-size:13.5px;display:none;border:1px solid var(--line)}
+.ng{display:flex;align-items:center;gap:6px;color:#fff;font:600 13px Inter,sans-serif;text-shadow:0 1px 4px #000;white-space:nowrap}
+.ng i{width:11px;height:11px;background:#fff;transform:rotate(45deg);border:2px solid #0d1210;flex:none}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#161d1a;color:var(--ink)}
+.leaflet-popup-content{font:14px/1.45 Inter,sans-serif}
+.leaflet-tooltip{background:#161d1a;color:var(--ink);border-color:var(--line)}
+.load{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;background:var(--map);color:#dfe7e2;text-align:center}
+.load .pb{width:260px;height:6px;background:#ffffff22;border-radius:3px;margin:12px auto 0;overflow:hidden}
+.load .pb i{display:block;height:100%;width:0;background:var(--acc)}
+@media(max-width:900px){
+ :root{--pw:0px}
+ .panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:min(62vh,560px)}
+ body:not(.nopanel) .ctl{display:none}
+ .ctl{left:8px;right:8px;bottom:8px}
+ .legend{display:none}
+ .top{left:8px;right:8px;top:8px}
+ .tbtns .lbl{display:none}
+ .brand{padding:8px 12px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body class="nopanel">
+<div id="map"></div>
+<div class="load" id="load"><div><div id="lt">Loading NDVI, rainfall and bird tracks…</div><div class="pb"><i id="lp"></i></div></div></div>
+
+<header class="top">
+  <div class="brand card"><h1>Afro-Seasons</h1><div class="date" id="date">1 July</div><div class="bc" id="bcount"></div></div>
+  <div class="tbtns card">
+    <button id="bPanel" aria-pressed="false" aria-label="Pins and chart"><svg class="ico" viewBox="0 0 24 24"><path d="M3 20h18M5 16l4-6 4 4 6-9"/></svg><span class="lbl">Chart</span></button>
+    <button id="bInfo" aria-label="Information"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span class="lbl">Info</span></button>
+    <button id="bSet" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="lbl">Settings</span></button>
+  </div>
+</header>
+<div class="hover" id="hover"></div>
+<div class="msg" id="msg"></div>
+
+<div class="ctl card">
+  <div class="row">
+    <button class="play" id="play" aria-label="Pause">❚❚</button>
+    <div class="seg layer" role="group" aria-label="Layer"><button data-l="ndvi" aria-pressed="true">NDVI</button><button data-l="rain" aria-pressed="false">Rainfall</button></div>
+    <button id="birds" aria-pressed="true">Birds</button>
+    <div class="seg speed" role="group" aria-label="Speed"><button data-s="8">Slow</button><button data-s="24" aria-pressed="true">Normal</button><button data-s="72">Fast</button></div>
+    <div class="legend"><span id="lname">NDVI</span><div><div class="bar" id="lbar"></div><div class="tk" id="lticks"></div></div></div>
+  </div>
+  <div class="tl">
+    <input type="range" id="day" min="0" max="364.75" step="0.25" value="0" aria-label="Day of year">
+    <div class="months" id="months"></div>
+  </div>
+</div>
+
+<section class="panel card" aria-label="Pins and chart">
+  <div class="hd"><h2 id="ptitle">NDVI at pins</h2>
+    <div class="seg norm" role="group" aria-label="Chart scale"><button data-n="0" aria-pressed="true">Absolute</button><button data-n="1" aria-pressed="false">Relative</button></div>
+    <button class="x" id="pClose" aria-label="Close chart">✕</button></div>
+  <div class="body">
+    <svg id="chart" role="img" aria-label="Time series at the pins for the selected layer"></svg>
+    <p class="cap" id="pcap">Click the map to add a pin. Click or drag on the chart to jump to a day.</p>
+    <ul class="pins" id="pins"></ul>
+    <div class="tools"><button id="copy">Copy values (CSV)</button><button id="clear">Remove all pins</button><button id="defs">Reset to flyway sites</button></div>
+  </div>
+</section>
+
+<aside class="drawer" id="drawer" aria-label="Settings">
+  <div class="hd"><h2>Settings</h2><button id="reset">Reset</button><button class="x" id="sClose" aria-label="Close settings">✕</button></div>
+  <div class="body">
+    <p class="hint">Changes apply at once and are remembered in this browser.</p>
+    <fieldset><legend>Map layer</legend>
+      <div class="f"><label for="s_opacity">Layer opacity</label><output id="o_opacity"></output><input type="range" id="s_opacity" min="0.1" max="1" step="0.05"></div>
+      <div class="f"><label for="s_ndviMax">NDVI colour scale maximum</label><output id="o_ndviMax"></output><input type="range" id="s_ndviMax" min="0.4" max="1" step="0.05"></div>
+      <div class="f"><label for="s_rainMax">Rainfall colour scale maximum</label><output id="o_rainMax"></output><input type="range" id="s_rainMax" min="2" max="25" step="1"></div>
+      <label class="chk"><input type="checkbox" id="s_smooth"> Smooth pixels (bilinear)</label>
+      <label class="chk"><input type="checkbox" id="s_borders"> Country borders</label>
+      <label class="chk"><input type="checkbox" id="s_lakes"> Lakes</label>
+      <label class="chk"><input type="checkbox" id="s_hover"> Show values under the cursor</label>
+    </fieldset>
+    <fieldset><legend>Animation</legend>
+      <div class="f"><label for="s_speed">Speed</label><output id="o_speed"></output><input type="range" id="s_speed" min="2" max="120" step="1"></div>
+      <label class="chk"><input type="checkbox" id="s_autoplay"> Play on open</label>
+      <div class="f"><label for="s_start">Timeline starts on</label><select id="s_start"><option value="181">1 July (non-breeding season in the middle)</option><option value="0">1 January</option><option value="90">1 April</option><option value="273">1 October</option></select></div>
+    </fieldset>
+    <fieldset><legend>Bird tracks</legend>
+      <label class="chk"><input type="checkbox" id="s_birds"> Show birds</label>
+      <h3>Show tracks</h3>
+      <div class="chips" id="grp" role="group" aria-label="Track group"></div>
+      <p class="hint" id="grpHint"></p>
+      <div class="f"><label for="s_colorBy">Colour birds by</label><select id="s_colorBy"><option value="species">Species</option><option value="group">Flyway group</option></select></div>
+      <div class="f"><label for="s_nearKm">“Near Ngulia” distance</label><output id="o_nearKm"></output><input type="range" id="s_nearKm" min="50" max="1000" step="25"></div>
+      <p class="hint">This distance also decides which birds are counted in the chart shading.</p>
+      <div class="f"><label for="s_trail">Tail length</label><output id="o_trail"></output><input type="range" id="s_trail" min="0" max="60" step="1"></div>
+      <div class="f"><label for="s_dot">Dot size</label><output id="o_dot"></output><input type="range" id="s_dot" min="2" max="9" step="0.5"></div>
+      <label class="chk"><input type="checkbox" id="s_ngLabel"> Ngulia marker</label>
+      <h3>Species</h3>
+      <div class="tools"><button id="sall">All</button><button id="snone">None</button><button id="sng">Ringed at Ngulia</button></div>
+      <div id="spp"></div>
+    </fieldset>
+    <fieldset><legend>Chart</legend>
+      <label class="chk"><input type="checkbox" id="s_norm"> Relative to each pin’s peak</label>
+      <label class="chk"><input type="checkbox" id="s_dots"> Show period means as dots</label>
+      <label class="chk"><input type="checkbox" id="s_pres"> Shade tracked-bird presence</label>
+      <div class="f"><label for="s_presKm">Presence radius for your own pins</label><output id="o_presKm"></output><input type="range" id="s_presKm" min="50" max="600" step="25"></div>
+      <label class="chk"><input type="checkbox" id="s_siteRad"> Use each key site’s own radius</label>
+    </fieldset>
+  </div>
+</aside>
+
+<div class="scrim" id="scrim">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <div class="hd"><h2 id="mtitle">About this map</h2><button class="x" id="mClose" aria-label="Close">✕</button></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="about" aria-selected="true">About</button>
+      <button role="tab" data-t="lit" aria-selected="false">NDVI and migration</button>
+      <button role="tab" data-t="data" aria-selected="false">Data and methods</button>
+    </div>
+    <div class="body">
+      <section data-p="about">
+        <p>The map plays the <b>average year</b> of vegetation greenness (NDVI) or rainfall across Africa, day by day, with the positions of geolocator-tracked birds on the same calendar day. The birds are all geolocator tracks that use Africa, with a focus on those passing the Ngulia ringing station in Tsavo West, Kenya. Settings lets you filter them by flyway group or species.</p>
+        <h3>How to use it</h3>
+        <ul>
+          <li><b>Play, pause and scrub</b> with the bar at the bottom (space bar plays and pauses). Switch NDVI and Rainfall there (or press L).</li>
+          <li><b>Click the map</b> to drop a pin (up to 6). The chart shows the yearly curve at each pin, with shading for how many tracked birds are nearby on each day.</li>
+          <li><b>Click a bird</b> to see its species, tag and source data package.</li>
+          <li>The map opens with four pins along the flyway of the birds that pass Ngulia, from the Sudan–Ethiopia border to the Kalahari. In the chart (relative scale) their greenness peaks move step by step from September in the north to March in the south, and the shading shows the birds following. Open <b>Evidence</b> under a pin for the tracks and literature behind it.</li>
+          <li><b>Settings</b> holds colour scales, opacity, animation speed, bird filters and chart options.</li>
+        </ul>
+      </section>
+      <section data-p="lit" hidden>
+        <p><a href="https://doi.org/10.1126/sciadv.1601360">Thorup et al. (2017)</a> showed with year-round tracks that Red-backed Shrikes and Thrush Nightingales move between staging areas inside Africa to stay where greenness is above its seasonal average (the “seasonal surplus”), while Common Cuckoos maximise greenness itself.</p>
+        <p>In the Sahel the migrants arrive in September–October while vegetation is still green after the rains and leave as the dry season sets in. The southward shift of the rain belt (ITCZ) sets the pace of the next leg (<a href="https://doi.org/10.1111/jav.01071">Norevik et al. 2017</a>; <a href="https://doi.org/10.1111/oik.05531">Norevik et al. 2018</a>; <a href="https://doi.org/10.1111/geb.13063">Briedis et al. 2020</a>). Thrush Nightingales move between three consecutive non-breeding areas, Sudan, northern Kenya and southern Africa, in step with rainfall (<a href="https://doi.org/10.2478/ami-2012-0001">Stach et al. 2012</a>).</p>
+        <p><a href="https://doi.org/10.1111/j.1474-919X.1992.tb04738.x">Pearson &amp; Lack (1992)</a> had already related the timing and strategy of migration through eastern Africa to rainfall and vegetation, and passage at Ngulia peaks in late November and early December (<a href="https://doi.org/10.1111/j.1474-919X.1976.tb02012.x">Pearson &amp; Backhurst 1976</a>), at the start of the short rains.</p>
+        <p>NDVI is a proxy: insect peaks lag behind the greenness peak (<a href="https://doi.org/10.1111/jav.02475">Pedersen et al. 2020</a>), so birds often arrive after, not at, the NDVI maximum. Drought can change the schedule, as at the Horn of Africa in spring 2011 (<a href="https://doi.org/10.1126/science.1227548">Tøttrup et al. 2012</a>).</p>
+        <h3>References</h3>
+        <ul class="refl refs" id="refl"></ul>
+      </section>
+      <section data-p="data" hidden>
+        <h3>NDVI</h3><p>NASA MODIS Terra 16-day NDVI (MOD13), taken from <a href="https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api">GIBS</a> for 2001–2025, converted back to values with the GIBS colour legend, and averaged per 16-day period over all years. Grid 0.0625°.</p>
+        <h3>Rainfall</h3><p><a href="https://www.chc.ucsb.edu/data/chirps">CHIRPS v2.0</a> Africa dekadal rainfall, 2001–2025, averaged per 10-day period as mm/day and resampled to the same grid. The colour scale is square-root.</p>
+        <h3>Smoothing</h3><p>Daily values are a periodic smooth curve (Catmull-Rom) through the period means, so motion between periods is interpolated. Dots in the chart are the period means.</p>
+        <h3>Bird tracks</h3><p>Public <a href="https://doi.org/10.5281/zenodo.18187092">Master GeoLocator Data Package</a>: most likely position per stationary period, linear between periods, one dot per bird per calendar day in the year it was tracked. Selected: every track that spends time in Africa (south of 34°N), plus any track passing within 300 km of Ngulia. Each track is grouped as intra-African (never north of 20°N), North Africa only (never south of 22°N), or trans-Saharan by the longitude where it crosses 15–30°N: western (west of 5°E), central (5–25°E) or eastern (east of 25°E). Species not ringed at Ngulia (ngulia-dataset taxonomy) are marked in the species list. Cite the source package of each track, shown when you click a bird.</p><p>Only openly published tracks are shown; tracks still under embargo are not included.</p>
+        <h3>Caveats</h3><p>Geolocator positions carry errors of tens to a few hundred km. Several species rest on a handful of birds. NDVI and rainfall are long-term means, not the conditions in the year each bird was tracked.</p>
+        <p>Borders: Natural Earth.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+const SITES=[
+ {id:'sudan',rad:300,name:'Sudan–Ethiopia border',lat:10.75,lon:34.25,when:'Autumn stopover, mid Sep – mid Nov',
+  data:'Within 300 km: 9 Thrush Nightingales and 2 Red-backed Shrikes that later pass Ngulia, busiest in early October (pin at the median of their positions).',
+  ndvi:'NDVI peaks around 21 August after the main rains. Birds arrive after the peak and leave as greenness declines.',
+  lit:'Thrush Nightingales spend 6–7 weeks in the Sahel of Sudan before moving to Kenya (Stach et al. 2012). Red-backed Shrikes make a protracted stop of about 53 days in the Sahel on their way south (Tøttrup et al. 2012). Both species follow the seasonal surplus of greenness (Thorup et al. 2017).',
+  refs:[['Stach et al. 2012','10.2478/ami-2012-0001'],['Tøttrup et al. 2012','10.1098/rspb.2011.1323'],['Thorup et al. 2017','10.1126/sciadv.1601360']]},
+ {id:'ngulia',rad:150,name:'Ngulia, Tsavo West',lat:-3.0136,lon:38.211,when:'Passage, mid Nov – mid Dec',
+  data:'Within 150 km: 10 Thrush Nightingales, 3 nightjars, 2 Red-backed Shrikes, a Lesser Grey Shrike and a Great Reed Warbler, mostly in November (peak about 18 November).',
+  ndvi:'Passage meets the onset of the short rains: NDVI climbs steeply from its dry-season low (late October) through November–December; the long rains give a second green peak in April.',
+  lit:'Falls at the lodge lights peak in late November and the first half of December (Pearson & Backhurst 1976). Many species pass on a narrow front east of Mt Kenya and Kilimanjaro, and their timing within Africa follows rainfall and vegetation (Pearson & Lack 1992). Thrush Nightingales stay about a month in Kenya before moving south (Stach et al. 2012).',
+  refs:[['Pearson & Backhurst 1976','10.1111/j.1474-919X.1976.tb02012.x'],['Pearson & Lack 1992','10.1111/j.1474-919X.1992.tb04738.x'],['Stach et al. 2012','10.2478/ami-2012-0001']]},
+ {id:'zambezi',rad:300,name:'Zambezi miombo',lat:-16.25,lon:31.75,when:'Non-breeding, Dec – Mar',
+  data:'7 Thrush Nightingales, 2 nightjars and a Red-backed Shrike that passed Ngulia spend the austral summer here.',
+  ndvi:'Rain peaks in January and NDVI in February: the birds stay through the wettest, greenest months.',
+  lit:'Thrush Nightingales move on to final non-breeding sites in southern Africa, timed with high rainfall (Stach et al. 2012; Thorup et al. 2017). Nightjars winter in southern tropical savanna and miombo, mostly in one place all winter (Norevik et al. 2017; Evens et al. 2017).',
+  refs:[['Stach et al. 2012','10.2478/ami-2012-0001'],['Norevik et al. 2017','10.1111/jav.01071'],['Evens et al. 2017','10.1111/ibi.12469']]},
+ {id:'kalahari',rad:300,name:'Kalahari',lat:-19.25,lon:18.75,when:'Non-breeding, late Nov – Mar',
+  data:'Red-backed Shrikes (and the Lesser Grey Shrike, a little further east in Botswana) spend the austral summer here.',
+  ndvi:'Rain peaks in February and NDVI in mid March, late in the birds’ stay.',
+  lit:'Red-backed Shrikes stay about 4 months in southern Africa, with breeding populations partly segregated there (Tøttrup et al. 2017; Pedersen et al. 2020). Lesser Grey Shrikes winter in Botswana after an anticlockwise loop (Adamík et al. 2023).',
+  refs:[['Tøttrup et al. 2017','10.1111/jav.01352'],['Pedersen et al. 2020','10.1111/jav.02475'],['Adamík et al. 2023','10.1007/s10336-023-02102-7']]}
+];
+
+const DEFAULT_SITES=['sudan','ngulia','zambezi','kalahari'];
+const PINC=['#ff2e7e','#3fb6ff','#ffd23f','#b48cff','#ff8c3f','#3fe0c5'];
+const SPC=['#ff2e7e','#ffd23f','#3fb6ff','#ff8c3f','#b48cff','#3fe0c5','#ff5a36','#e6f14a','#8cff66','#ff9ed2','#c8c8ff','#ffb000','#00e5ff','#ffffff','#d2905a','#a0522d','#7fffd4','#ff69b4','#9acd32','#6495ed','#dda0dd','#f08080','#20b2aa','#ffdab9','#bc8f8f','#87cefa','#ffe4b5','#da70d6','#90ee90','#cd853f'];
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MSTART=[0,31,59,90,120,151,181,212,243,273,304,334,365];
+
+// ---- settings
+const DEF={layer:'ndvi',opacity:1,ndviMax:0.9,rainMax:16,smooth:true,borders:true,lakes:true,hover:true,speed:24,autoplay:true,start:181,
+  birds:true,emb:true,grp:'all',colorBy:'species',nearKm:300,trail:20,dot:4.5,ngLabel:true,norm:true,dots:true,pres:true,presKm:250,siteRad:true,off:[]};
+const KEY='ngulia-ndvi-map-settings-v2';
+let S={...DEF};try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+for(const k in DEF)if(S[k]===null||S[k]===undefined)S[k]=DEF[k];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+const ndviCtr=[...Array(23)].map((_,k)=>16*k+(k<22?8:6.5));
+const rainCtr=[];for(let m=0;m<12;m++)for(let d=0;d<3;d++){const len=d<2?10:MSTART[m+1]-MSTART[m]-20;rainCtr.push(MSTART[m]+10*d+len/2)}
+const LAYERS={
+  ndvi:{key:'ndvi',name:'NDVI',unit:'',file:'p',ctr:ndviCtr,dec:v=>(v-1)/250,step:0.2,ymin:0.3,
+    stops:['#7a5230','#b8925a','#e3d08c','#c2df7c','#7fbf4d','#2e8b3a','#0b5a2a','#03331a'],
+    f:v=>(v-1)/250/S.ndviMax,ticks:()=>[0,1/3,2/3,1].map(x=>[x,(x*S.ndviMax).toFixed(x?2:0).replace(/0$/,'')])},
+  rain:{key:'rain',name:'Rainfall',unit:'mm/day',file:'r',ctr:rainCtr,dec:v=>((v-1)/50)**2,step:2,ymin:4,
+    stops:['#2b2723','#3b4a52','#2f6f95','#2d98cf','#56c4ee','#a8e6ff','#ffffff'],
+    f:v=>(v-1)/50/Math.sqrt(S.rainMax),ticks:()=>{const t=[0,1,4,9,16,25].filter(x=>x<S.rainMax*0.8).map(x=>[Math.sqrt(x/S.rainMax),String(x)]);t.push([1,S.rainMax+'+']);return t}}
+};
+let M,N,ctx,img,px,cur=LAYERS[S.layer]||LAYERS.ndvi,TR=null,birdR,rasterLayer,bordersL,lakesL,ngMk;
+let day=S.start,playing=S.autoplay,last=0,pins=[],pinSeq=0;
+
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function colorAt(stops,f){f=Math.max(0,Math.min(1,f))*(stops.length-1);const i=Math.min(stops.length-2,Math.floor(f)),u=f-i,a=hex(stops[i]),b=hex(stops[i+1]);return a.map((v,j)=>Math.round(v+(b[j]-v)*u))}
+function buildLut(L_){L_.lut=new Uint32Array(256);for(let v=1;v<256;v++){const [r,g,b]=colorAt(L_.stops,L_.f(v));L_.lut[v]=(255<<24)|(b<<16)|(g<<8)|r}}
+const fmtDate=d=>{d=Math.floor(d)%365;let m=0;while(d>=MSTART[m+1])m++;return (d-MSTART[m]+1)+' '+MON[m]};
+const fmtLL=(la,lo)=>Math.abs(la).toFixed(2)+'°'+(la>=0?'N':'S')+', '+Math.abs(lo).toFixed(2)+'°'+(lo>=0?'E':'W');
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function msg(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',2400)}
+
+function weights(L_,d){
+  const C=L_.ctr,K=C.length;let k=-1;while(k+1<K&&C[k+1]<=d)k++;
+  const ct=j=>j<0?C[K-1]-365:j>=K?C[0]+365:C[j],t0=ct(k),t1=ct(k+1);
+  const u=(d-t0)/(t1-t0),u2=u*u,u3=u2*u,m=i=>((i%K)+K)%K;
+  return {i:[m(k-1),m(k),m(k+1),m(k+2)],w:[(-u3+2*u2-u)/2,(3*u3-5*u2+2)/2,(-3*u3+4*u2+u)/2,(u3-u2)/2]};
+}
+const enc=(L_,p,d)=>{const {i,w}=weights(L_,d);let s=0;for(let j=0;j<4;j++)s+=w[j]*L_.data[i[j]*N+p];return Math.max(1,s)};
+const val=(L_,p,d)=>L_.dec(enc(L_,p,d));
+
+function draw(){
+  if(!ctx)return;
+  const D=cur.data,lut=cur.lut,{i,w}=weights(cur,day),[w0,w1,w2,w3]=w;
+  const a=D.subarray(i[0]*N,i[0]*N+N),b=D.subarray(i[1]*N,i[1]*N+N),c=D.subarray(i[2]*N,i[2]*N+N),e=D.subarray(i[3]*N,i[3]*N+N);
+  for(let p=0;p<N;p++){const v1=b[p];if(!v1){px[p]=0;continue}let v=(w0*a[p]+w1*v1+w2*c[p]+w3*e[p])|0;px[p]=lut[v<1?1:v>255?255:v]}
+  ctx.putImageData(img,0,0);
+  $('#date').textContent=fmtDate(day);$('#day').value=POS(day);
+  moveCursor();drawBirds();
+}
+function tick(ts){if(playing&&last){day=(day+S.speed*(ts-last)/1000)%365;draw()}last=ts;requestAnimationFrame(tick)}
+
+function setLayer(key){
+  cur=LAYERS[key];S.layer=key;save();
+  $$('.layer button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===key));
+  updLegend();$('#ptitle').textContent=cur.name+' at pins';
+  if(M){draw();drawChart()}
+}
+function updLegend(){
+  $('#lname').textContent=cur.name+(cur.unit?' ('+cur.unit+')':'');
+  $('#lbar').style.background='linear-gradient(90deg,'+cur.stops.join(',')+')';
+  $('#lticks').innerHTML=cur.ticks().map(([x,l])=>`<span style="left:${x*100}%">${l}</span>`).join('');
+}
+
+// ---- chart
+const svg=$('#chart');
+let cw=0,chh=230,pad={l:34,r:10,t:12,b:24},ymax=1;
+const XP=x=>pad.l+x/365*(cw-pad.l-pad.r),POS=d=>((d-S.start)%365+365)%365,X=d=>XP(POS(d)),Y=v=>pad.t+(1-v/ymax)*(chh-pad.t-pad.b);
+function drawChart(){
+  cw=svg.clientWidth;if(!cw||!M)return;
+  const k=cur.key,norm=S.norm;
+  let mx=cur.ymin;pins.forEach(p=>p[k].vals.forEach(v=>mx=Math.max(mx,v)));
+  let st=cur.step;ymax=Math.ceil((mx*1.05)/st)*st;if(k==='ndvi')ymax=Math.min(1,ymax);if(ymax/st>7){st*=2.5;ymax=Math.ceil(mx*1.05/st)*st}
+  if(norm){st=0.25;ymax=1.05}
+  const lab=v=>norm?Math.round(v*100)+'%':k==='ndvi'?v.toFixed(1):Math.round(v);
+  let h='';
+  for(let m=0;m<12;m++)h+=`<line x1="${X(MSTART[m])}" x2="${X(MSTART[m])}" y1="${pad.t}" y2="${chh-pad.b}" stroke="currentColor" stroke-opacity=".12"/><text x="${X((MSTART[m]+MSTART[m+1])/2)}" y="${chh-6}" text-anchor="middle">${MON[m][0]}</text>`;
+  for(let v=0;v<=ymax+1e-6;v+=st)h+=`<line x1="${pad.l}" x2="${cw-pad.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity="${v?0.1:0.3}"/><text x="${pad.l-6}" y="${Y(v)+4}" text-anchor="end">${lab(v)}</text>`;
+  if(S.pres){
+    let pm=1;pins.forEach(p=>{if(p.pres)pm=Math.max(pm,...p.pres)});
+    const PH=0.3*(chh-pad.t-pad.b),PY=v=>chh-pad.b-v/pm*PH;
+    pins.forEach(p=>{if(!p.pres||!p.pres.some(v=>v))return;let d=`M${XP(0)},${chh-pad.b}`;for(let x=0;x<365;x++){const v=p.pres[(x+S.start)%365];d+=`L${XP(x).toFixed(1)},${PY(v).toFixed(1)}L${XP(x+1).toFixed(1)},${PY(v).toFixed(1)}`}d+=`L${XP(365)},${chh-pad.b}Z`;h+=`<path d="${d}" fill="${p.col}" fill-opacity=".22" stroke="${p.col}" stroke-opacity=".5" stroke-width="1"/>`});
+    $('#pcap').textContent=`Shaded: tracked birds that pass within ${S.nearKm} km of Ngulia found near each pin on each day (tallest = ${pm}). Click or drag on the chart to jump to a day.`;
+  }else $('#pcap').textContent='Click the map to add a pin. Click or drag on the chart to jump to a day.';
+  pins.forEach(p=>{
+    const f=norm?1/p[k].max:1;
+    let d='';for(let x=0;x<=365;x+=1)d+=(x?'L':'M')+XP(x).toFixed(1)+','+Y(f*val(cur,p.idx,(x+S.start)%365)).toFixed(1);
+    h+=`<path d="${d}" fill="none" stroke="${p.col}" stroke-width="2.2"/>`;
+    if(S.dots)p[k].vals.forEach((v,j)=>h+=`<circle cx="${X(cur.ctr[j])}" cy="${Y(f*v)}" r="2.3" fill="${p.col}"/>`);
+  });
+  if(!pins.length)h+=`<text x="${(pad.l+cw)/2}" y="${chh/2}" text-anchor="middle">Click the map to add a pin</text>`;
+  h+=`<line id="cur" y1="${pad.t}" y2="${chh-pad.b}" stroke="currentColor" stroke-width="1.5"/>`;
+  svg.setAttribute('viewBox',`0 0 ${cw} ${chh}`);svg.style.color='var(--ink)';svg.innerHTML=h;moveCursor();
+}
+function moveCursor(){const c=svg.querySelector('#cur');if(c){c.setAttribute('x1',X(day));c.setAttribute('x2',X(day))}}
+const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
+function scrub(e){const r=svg.getBoundingClientRect();const x=(e.clientX-r.left)*cw/r.width;day=(Math.max(0,Math.min(364.75,(x-pad.l)/(cw-pad.l-pad.r)*365))+S.start)%365;setPlay(false);draw()}
+svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);scrub(e)});
+svg.addEventListener('pointermove',e=>{if(e.buttons)scrub(e)});
+
+// ---- pins
+function pixelOf(ll){const c=Math.floor((ll.lng-M.lon0)/M.res),r=Math.floor((M.lat1-ll.lat)/M.res);if(c<0||r<0||c>=M.W||r>=M.H)return -1;return r*M.W+c}
+function stats(L_,idx){
+  const vals=L_.ctr.map((_,k)=>{const v=L_.data[k*N+idx];return v?L_.dec(v):NaN});
+  let best=0,bv=-1,lo=1e9;for(let d=0;d<365;d++){const v=val(L_,idx,d);if(v>bv){bv=v;best=d}lo=Math.min(lo,v)}
+  return {vals,peak:best,max:bv,min:lo};
+}
+const km=(a,o,b,c)=>{const r=Math.PI/180,h=Math.sin((b-a)*r/2)**2+Math.cos(a*r)*Math.cos(b*r)*Math.sin((c-o)*r/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+function pinRad(p){const s=SITES.find(x=>x.id===p.site);return s&&S.siteRad?s.rad:S.presKm}
+function presence(a,o,R){
+  const out=new Array(365).fill(0);if(!TR)return out;
+  for(const b of TR.tracks){if(b.dmin>S.nearKm||(b.e&&!S.emb))continue;for(let i=0;i<b.la.length;i++)if(km(a,o,b.la[i],b.lo[i])<R)out[(b.d0+i)%365]++}
+  return out;
+}
+function refreshPres(){pins.forEach(p=>{p.rad=pinRad(p);p.pres=presence(p.lat,p.lng,p.rad)});renderPins();drawChart()}
+function presTxt(p){const x=p.pres;if(!x||!x.some(v=>v))return `none within ${p.rad} km`;const mx=Math.max(...x);return `up to ${mx} within ${p.rad} km, busiest ~${fmtDate(x.indexOf(mx))}`}
+function addPin(ll,name,site){
+  const idx=pixelOf(ll);if(idx<0||!LAYERS.ndvi.data[N+idx]){msg('No data here: outside Africa or open water');return}
+  if(pins.length>=6)removePin(pins[0].id,true);
+  const used=pins.map(p=>p.col),col=PINC.find(c=>!used.includes(c));
+  const p={id:++pinSeq,idx,lat:ll.lat,lng:ll.lng,col,name:name||'',site:site||null,ndvi:stats(LAYERS.ndvi,idx),rain:stats(LAYERS.rain,idx)};
+  p.rad=pinRad(p);p.pres=presence(p.lat,p.lng,p.rad);
+  p.mk=L.circleMarker(ll,{radius:8,color:'#fff',weight:2.5,fillColor:col,fillOpacity:1,pane:'pins'});if(panelOpen())p.mk.addTo(map);
+  p.mk.bindTooltip(()=>esc(p.name||fmtLL(p.lat,p.lng))+' · click to remove',{direction:'top',offset:[0,-6]});
+  p.mk.on('click',ev=>{L.DomEvent.stop(ev);removePin(p.id)});
+  pins.push(p);renderPins();drawChart();
+  if(!panelOpen()&&!site)togglePanel(true);
+}
+function removePin(id,quiet){const i=pins.findIndex(p=>p.id===id);if(i<0)return;map.removeLayer(pins[i].mk);pins.splice(i,1);if(!quiet){renderPins();drawChart()}}
+function evid(p){const s=SITES.find(x=>x.id===p.site);if(!s)return '';return `<details class="ev"><summary>Evidence · ${s.when}</summary><p>${s.data}</p><p>${s.ndvi}</p><p>${s.lit}</p><p class="refs">${s.refs.map(([l,d])=>`<a href="https://doi.org/${d}">${l}</a>`).join(' · ')}</p></details>`}
+function renderPins(){
+  const n=pins.map(p=>`<li><span class="dot" style="background:${p.col}"></span><div><b>${p.name?esc(p.name)+' · ':''}${fmtLL(p.lat,p.lng)}</b><small><i>NDVI</i> peak ${p.ndvi.max.toFixed(2)} ~${fmtDate(p.ndvi.peak)}, low ${p.ndvi.min.toFixed(2)}</small><small><i>Rain</i> peak ${p.rain.max.toFixed(1)} mm/day ~${fmtDate(p.rain.peak)}</small><small><i>Birds</i> ${presTxt(p)}</small>${evid(p)}</div><button class="x" data-id="${p.id}" aria-label="Remove pin">✕</button></li>`);
+  $('#pins').innerHTML=n.length?n.join(''):'<li class="empty">No pins yet. Click the map, or add key sites.</li>';
+}
+$('#pins').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)removePin(+b.dataset.id)});
+$('#clear').onclick=()=>{[...pins].forEach(p=>removePin(p.id))};
+$('#defs').onclick=()=>{[...pins].forEach(p=>removePin(p.id,true));DEFAULT_SITES.forEach(id=>{const s=SITES.find(x=>x.id===id);addPin(L.latLng(s.lat,s.lon),s.name,s.id)})};
+$('#copy').onclick=async()=>{
+  if(!pins.length){msg('Add a pin first');return}
+  const rows=['layer,unit,period,period_centre_doy,'+pins.map(p=>`${p.lat.toFixed(4)}_${p.lng.toFixed(4)}`).join(',')];
+  for(const k of ['ndvi','rain']){const L_=LAYERS[k];L_.ctr.forEach((c,j)=>rows.push([k,L_.unit||'index',j+1,(c+1).toFixed(1),...pins.map(p=>isNaN(p[k].vals[j])?'':p[k].vals[j].toFixed(3))].join(',')))}
+  for(let d=0;d<365;d++)rows.push(['birds_nearby','count',d+1,d+1,...pins.map(p=>p.pres[d])].join(','));
+  try{await navigator.clipboard.writeText(rows.join('\n'));msg('Copied NDVI, rainfall and bird counts for each pin')}catch(e){msg('Copy was blocked by the browser')}
+};
+
+// ---- refs
+{const R=new Map();SITES.forEach(s=>s.refs.forEach(([l,d])=>R.set(d,l)));[['Thorup et al. 2017','10.1126/sciadv.1601360'],['Norevik et al. 2018','10.1111/oik.05531'],['Briedis et al. 2020','10.1111/geb.13063'],['Pearson & Lack 1992','10.1111/j.1474-919X.1992.tb04738.x'],['Pedersen et al. 2020','10.1111/jav.02475']].forEach(([l,d])=>R.set(d,l));
+ $('#refl').innerHTML=[...R].sort((a,b)=>a[1].localeCompare(b[1])).map(([d,l])=>`<li>${esc(l)}: <a href="https://doi.org/${d}">doi:${d}</a></li>`).join('')}
+
+// ---- UI chrome: panel, drawer, modal
+const panelOpen=()=>!document.body.classList.contains('nopanel');
+function togglePanel(v){const open=v??document.body.classList.contains('nopanel');pins.forEach(p=>open?p.mk.addTo(map):map.removeLayer(p.mk));document.body.classList.toggle('nopanel',!open);$('#bPanel').setAttribute('aria-pressed',open);setTimeout(drawChart,0);setTimeout(()=>map.invalidateSize({pan:false}),0)}
+$('#bPanel').onclick=()=>togglePanel();$('#pClose').onclick=()=>togglePanel(false);
+const drawer=$('#drawer');
+$('#bSet').onclick=()=>{drawer.classList.toggle('open');$('#bSet').setAttribute('aria-pressed',drawer.classList.contains('open'))};
+$('#sClose').onclick=()=>{drawer.classList.remove('open');$('#bSet').setAttribute('aria-pressed',false)};
+function openModal(tab){$('#scrim').classList.add('open');showTab(tab||'about');$('#mClose').focus()}
+function closeModal(){$('#scrim').classList.remove('open')}
+function showTab(t){$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));$$('.modal section').forEach(s=>s.hidden=s.dataset.p!==t);
+  $('#mtitle').textContent={about:'About this map',lit:'NDVI and bird migration',data:'Data and methods'}[t];$('.modal .body').scrollTop=0}
+$$('.tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
+$('#bInfo').onclick=()=>openModal('about');$('#mClose').onclick=closeModal;
+$('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')closeModal()});
+
+// ---- controls
+function setPlay(v){playing=v;$('#play').textContent=v?'❚❚':'▶';$('#play').setAttribute('aria-label',v?'Pause':'Play')}
+$('#play').onclick=()=>setPlay(!playing);
+function syncSpeedSeg(){$$('.speed button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.s===S.speed))}
+$$('.speed button').forEach(b=>b.onclick=()=>{set('speed',+b.dataset.s);setPlay(true)});
+$$('.layer button').forEach(b=>b.onclick=()=>setLayer(b.dataset.l));
+$('#birds').onclick=()=>set('birds',!S.birds);
+$$('.norm button').forEach(b=>b.onclick=()=>set('norm',b.dataset.n==='1'));
+$('#day').addEventListener('input',e=>{day=(+e.target.value+S.start)%365;setPlay(false);draw()});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){closeModal();$('#sClose').click();return}
+  if(e.target.tagName==='INPUT'||$('#scrim').classList.contains('open'))return;
+  if(e.code==='Space'){e.preventDefault();setPlay(!playing)}
+  else if(e.key==='l'||e.key==='L')setLayer(cur.key==='ndvi'?'rain':'ndvi');
+  else if(e.key==='ArrowRight'){day=(day+5)%365;draw()}else if(e.key==='ArrowLeft'){day=(day+360)%365;draw()}
+});
+
+// settings wiring
+const FMT={opacity:v=>Math.round(v*100)+'%',ndviMax:v=>(+v).toFixed(2),rainMax:v=>v+' mm/day',speed:v=>v+' days/s',nearKm:v=>v+' km',trail:v=>v?v+' days':'off',dot:v=>v+' px',presKm:v=>v+' km'};
+function set(k,v){S[k]=v;save();apply(k)}
+function apply(k){
+  const all=!k;
+  if(all||k==='opacity')rasterLayer&&rasterLayer.setOpacity(S.opacity);
+  if(all||k==='ndviMax'||k==='rainMax'){Object.values(LAYERS).forEach(L_=>L_.data&&buildLut(L_));updLegend();draw()}
+  if(all||k==='smooth')document.documentElement.style.setProperty('--ir',S.smooth?'auto':'pixelated'),rasterLayer&&(rasterLayer.getElement().style.imageRendering=S.smooth?'auto':'pixelated');
+  if(all||k==='borders')bordersL&&(S.borders?bordersL.addTo(map):map.removeLayer(bordersL));
+  if(all||k==='lakes')lakesL&&(S.lakes?lakesL.addTo(map):map.removeLayer(lakesL));
+  if(all||k==='hover')if(!S.hover)$('#hover').style.display='none';
+  if(all||k==='speed')syncSpeedSeg();
+  if(all||k==='start'){const m=Math.round(S.start/30.4)%12;$('#months').innerHTML=[...Array(12)].map((_,i)=>`<span>${MON[(m+i)%12].slice(0,3)}</span>`).join('');if(!all){draw();drawChart()}}
+  if(all||k==='birds'){$('#birds').setAttribute('aria-pressed',S.birds);drawBirds()}
+  if(all||k==='trail'||k==='dot')drawBirds(true);
+  if(all||k==='grp'||k==='colorBy'){if(TR){syncGrp();recolor();drawBirds()}}
+  if(!all&&k==='emb'){syncGrp();drawBirds();refreshPres()}
+  if(all||k==='nearKm'){drawBirds(true);if(TR)syncGrp();if(!all)refreshPres()}
+  if(all||k==='ngLabel')ngMk&&(S.ngLabel?ngMk.addTo(map):map.removeLayer(ngMk));
+  if(all||k==='norm'){$$('.norm button').forEach(x=>x.setAttribute('aria-pressed',(x.dataset.n==='1')===S.norm));drawChart()}
+  if(all||k==='dots'||k==='pres')drawChart();
+  if(!all&&(k==='presKm'||k==='siteRad'))refreshPres();
+  // reflect into form
+  for(const [kk,v] of Object.entries(S)){const el=$('#s_'+kk);if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=String(v);const o=$('#o_'+kk);if(o&&FMT[kk])o.textContent=FMT[kk](v)}
+}
+$$('.drawer select[id^=s_]').forEach(el=>el.addEventListener('change',()=>set(el.id.slice(2),isNaN(+el.value)?el.value:+el.value)));
+$$('.drawer input[id^=s_]').forEach(el=>{const k=el.id.slice(2);el.addEventListener(el.type==='range'?'input':'change',()=>set(k,el.type==='checkbox'?el.checked:+el.value))});
+$('#reset').onclick=()=>{const off=[];S={...DEF,off};save();TR&&TR.species.forEach(s=>s.on=true);setLayer(S.layer);apply();refreshPres()};
+
+// ---- map
+const map=L.map('map',{crs:L.CRS.EPSG4326,zoomSnap:0.25,minZoom:1,maxZoom:9,attributionControl:false,zoomControl:false,keyboard:false,maxBounds:[[-60,-60],[85,120]]});
+L.control.zoom({position:'bottomright'}).addTo(map);
+map.createPane('pins').style.zIndex=650;map.createPane('birds').style.zIndex=640;
+const CanvasLayer=L.ImageOverlay.extend({_initImage(){const c=this._image=this.options.canvas;L.DomUtil.addClass(c,'leaflet-image-layer');if(this._zoomAnimated)L.DomUtil.addClass(c,'leaflet-zoom-animated');c.onselectstart=L.Util.falseFn;c.onmousemove=L.Util.falseFn}});
+map.fitBounds([[-36,-19],[38,53]],{paddingTopLeft:[0,90],paddingBottomRight:[0,110]});
+map.on('click',e=>ctx&&addPin(e.latlng));
+map.on('mousemove',e=>{if(!ctx||!S.hover)return;const h=$('#hover'),p=pixelOf(e.latlng);h.style.display='block';h.textContent=fmtLL(e.latlng.lat,e.latlng.lng)+(p>=0&&LAYERS.ndvi.data[N+p]?` · NDVI ${val(LAYERS.ndvi,p,day).toFixed(2)} · rain ${val(LAYERS.rain,p,day).toFixed(1)} mm/day`:'')});
+map.on('mouseout',()=>$('#hover').style.display='none');
+
+// ---- birds
+function initBirds(t){
+  TR=t;birdR=L.canvas({padding:0.3,pane:'birds'});
+  TR.species.forEach((sp,i)=>{sp.col=SPC[i%SPC.length];sp.on=!S.off.includes(sp.sci)});
+  buildSpp();
+  $('#spp').addEventListener('change',e=>{const i=e.target.dataset.i,g=e.target.dataset.g;if(i!=null)TR.species[i].on=e.target.checked;else if(g)TR.species.forEach(s=>{if(s.f===g)s.on=e.target.checked});else return;spSave()});
+  TR.tracks.forEach(b=>{
+    const sp=TR.species[b.s];
+    b.dmin=Math.min(...b.la.map((la,i)=>km(la,b.lo[i],TR.ngulia[0],TR.ngulia[1])));
+    b.tail=L.polyline([],{renderer:birdR,color:sp.col,weight:1.6,opacity:0.7,interactive:false});
+    b.mk=L.circleMarker([0,0],{renderer:birdR,radius:S.dot,color:b.e?'#ffffff':'#0d1210',weight:b.e?2:1,fillColor:sp.col,fillOpacity:1});
+    b.mk.bindTooltip(`${esc(sp.en)} · ${esc(b.id)} (${b.y})${b.e?' · embargoed':''}`,{direction:'top',offset:[0,-4]});
+    const a=document.createElement('a');a.href=b.dp;a.textContent=b.dp.replace('https://doi.org/','doi:');
+    const box=document.createElement('div');box.append(Object.assign(document.createElement('b'),{textContent:sp.en}),document.createElement('br'),`Tag ${b.id}, tracked from ${b.y}`,document.createElement('br'),`Closest to Ngulia: ${Math.round(b.dmin)} km`,document.createElement('br'),'Source: ',a);if(b.e){const w=document.createElement('div');w.style.cssText='margin-top:6px;color:#ffb3c8';w.textContent=`Embargoed until ${b.e}: not for sharing or citing without the data owner’s permission.`;box.append(w)}
+    b.mk.bindPopup(box,{autoPan:false});b.mk.on('click',L.DomEvent.stopPropagation);
+    b.on=false;
+  });
+  ngMk=L.marker(TR.ngulia,{interactive:false,pane:'birds',icon:L.divIcon({className:'',html:'<div class="ng"><i></i>Ngulia</div>',iconSize:[70,16],iconAnchor:[6,8]})});
+  $('#sall').onclick=()=>{TR.species.forEach(s=>s.on=true);spSave()};$('#snone').onclick=()=>{TR.species.forEach(s=>s.on=false);spSave()};$('#sng').onclick=()=>{TR.species.forEach(s=>s.on=s.ng);spSave()};
+  $('#grp').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b)set('grp',b.dataset.g)});
+  syncGrp();recolor();
+}
+const GRP=[['all','All tracks',null],['near','Passing Ngulia',null],['i','Intra-African','#3fe0c5'],['e','Eastern flyway','#ff2e7e'],['c','Central flyway','#ffd23f'],['w','Western flyway','#3fb6ff'],['o','North Africa only','#c8c8ff']];
+const GRPHINT={all:'Every tracked bird that spends time in Africa.',near:'Tracks that pass within the “near Ngulia” distance below.',i:'Birds that breed and winter within Africa, never going north of 20°N.',e:'Palaearctic migrants crossing the Sahara east of 25°E (Nile, Red Sea, Arabia).',c:'Palaearctic migrants crossing the central Sahara, between 5°E and 25°E.',w:'Palaearctic migrants crossing the western Sahara, west of 5°E.',o:'Birds that winter in North Africa without crossing the Sahara.'};
+const grpOK=b=>S.grp==='all'||(S.grp==='near'?b.dmin<=S.nearKm:b.f===S.grp);
+const gcol=f=>(GRP.find(g=>g[0]===f)||[])[2]||'#ffffff';
+function syncGrp(){
+  const cnt=g=>new Set(TR.tracks.filter(b=>(S.emb||!b.e)&&(g==='all'||(g==='near'?b.dmin<=S.nearKm:b.f===g))).map(b=>b.id+b.dp)).size;
+  $('#grp').innerHTML=GRP.map(([g,l,c])=>`<button data-g="${g}" aria-pressed="${S.grp===g}">${c&&S.colorBy==='group'?`<i style="background:${c}"></i>`:''}${l} <small>${cnt(g)}</small></button>`).join('');
+  $('#grpHint').textContent=GRPHINT[S.grp]||'';
+}
+function recolor(){TR.tracks.forEach(b=>{const c=S.colorBy==='group'?gcol(b.f):TR.species[b.s].col;b.mk.setStyle({fillColor:c});b.tail.setStyle({color:c})});buildSpp()}
+function buildSpp(){
+  const order=['i','e','c','w','o'];
+  $('#spp').innerHTML=order.filter(g=>TR.species.some(s=>s.f===g)).map(g=>{const L_=TR.species.map((sp,i)=>[sp,i]).filter(([sp])=>sp.f===g),all=L_.every(([sp])=>sp.on);
+    return `<div class="sg"><label><input type="checkbox" data-g="${g}" ${all?'checked':''}>${GRP.find(x=>x[0]===g)[1]}<small>${L_.length} species</small></label><ul class="spp">${L_.map(([sp,i])=>`<li><label><input type="checkbox" data-i="${i}" ${sp.on?'checked':''}><span class="sw" style="background:${S.colorBy==='group'?gcol(sp.f):sp.col}"></span><span>${esc(sp.en)}${sp.ng?'':' <em>(not ringed at Ngulia)</em>'}</span><small>${sp.n}${sp.ne?` (${sp.ne} emb.)`:''}</small></label></li>`).join('')}</ul></div>`}).join('')+'<p class="hint">Species are listed under the group most of their tracks belong to; the track filter above works per track.</p>';
+}
+function spSave(){S.off=TR.species.filter(s=>!s.on).map(s=>s.sci);save();buildSpp();drawBirds()}
+function birdAt(b,d){const len=b.la.length,x=((d-b.d0)%365+365)%365;if(x>len-1)return null;const i=Math.floor(x),u=x-i,j=Math.min(i+1,len-1);return [b.la[i]+(b.la[j]-b.la[i])*u,b.lo[i]+(b.lo[j]-b.lo[i])*u,x]}
+function drawBirds(restyle){
+  if(!TR)return;let n=0;
+  for(const b of TR.tracks){
+    if(restyle)b.mk.setRadius(S.dot);
+    const vis=S.birds&&TR.species[b.s].on&&(S.emb||!b.e)&&grpOK(b);const pos=vis?birdAt(b,day):null;
+    if(!pos){if(b.on){map.removeLayer(b.mk);map.removeLayer(b.tail);b.on=false}continue}
+    n++;const x=pos[2],tl=[];if(S.trail){for(let k=Math.max(0,Math.ceil(x-S.trail));k<x;k++)tl.push([b.la[k],b.lo[k]]);tl.push([pos[0],pos[1]])}
+    b.mk.setLatLng([pos[0],pos[1]]);b.tail.setLatLngs(tl);
+    if(!b.on){b.tail.addTo(map);b.mk.addTo(map);b.on=true}
+  }
+  $('#bcount').textContent=S.birds?`${n} tracked bird${n===1?'':'s'} on the map${TR.restricted&&S.emb?' · includes embargoed tracks':''}`:'';
+}
+
+async function getBytes(url,onp){const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);const rd=r.body.getReader(),parts=[];for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);onp(value.length)}return new Blob(parts)}
+async function main(){
+  M=await (await fetch('data/meta.json')).json();N=M.W*M.H;
+  const geo=await (await fetch('data/geo.json')).json();
+  L.geoJSON(geo.other,{interactive:false,style:{fillColor:'#262d29',fillOpacity:1,color:'#3a433e',weight:0.6}}).addTo(map);
+  const total=M.sizes.reduce((a,b)=>a+b,0)+M.rsizes.reduce((a,b)=>a+b,0);let got=0;
+  const onp=n=>{got+=n;$('#lp').style.width=(100*got/total).toFixed(1)+'%';$('#lt').textContent=`Loading NDVI, rainfall and bird tracks… ${(got/1e6).toFixed(1)} of ${(total/1e6).toFixed(1)} MB`};
+  const cv=document.createElement('canvas');cv.width=M.W;cv.height=M.H;const rc=cv.getContext('2d',{willReadFrequently:true});
+  const [blobs,tracks]=await Promise.all([Promise.all(Object.values(LAYERS).map(L_=>Promise.all(L_.ctr.map((_,k)=>getBytes(`data/${L_.file}${String(k).padStart(2,'0')}.png`,onp))))),fetch('data/tracks.json?v=1',{cache:'no-cache'}).then(r=>r.json())]);
+  for(const [li,L_] of Object.values(LAYERS).entries()){
+    const K=L_.ctr.length,buf=new Uint8Array(K*N);
+    for(let k=0;k<K;k++){
+      const bm=await createImageBitmap(blobs[li][k],{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+      rc.clearRect(0,0,M.W,M.H);rc.drawImage(bm,0,0);const d=rc.getImageData(0,0,M.W,M.H).data;
+      for(let p=0,q=0;p<N;p++,q+=4)buf[k*N+p]=d[q];
+    }
+    L_.data=buf;buildLut(L_);
+  }
+  const canvas=document.createElement('canvas');canvas.width=M.W;canvas.height=M.H;ctx=canvas.getContext('2d');img=ctx.createImageData(M.W,M.H);px=new Uint32Array(img.data.buffer);
+  const Sx=M.lat1-M.H*M.res,E=M.lon0+M.W*M.res;
+  rasterLayer=new CanvasLayer('',[[Sx,M.lon0],[M.lat1,E]],{canvas,interactive:false}).addTo(map);
+  lakesL=L.geoJSON(geo.lakes,{interactive:false,style:{fillColor:'#0d1210',fillOpacity:1,color:'#ffffff55',weight:0.5}});
+  bordersL=L.geoJSON(geo.africa,{interactive:false,style:{fill:false,color:'#ffffff',opacity:0.35,weight:0.6}});
+  initBirds(tracks);
+  $('#load').remove();
+  DEFAULT_SITES.forEach(id=>{const s=SITES.find(x=>x.id===id);addPin(L.latLng(s.lat,s.lon),s.name,s.id)});
+  setLayer(cur.key);apply();setPlay(playing);
+  if(innerWidth>900){togglePanel(true);map.fitBounds([[-36,-19],[38,53]],{paddingTopLeft:[0,90],paddingBottomRight:[innerWidth>900?420:0,110]})}
+  draw();drawChart();requestAnimationFrame(tick);
+}
+updLegend();renderPins();
+main().catch(e=>{$('#lt').textContent='Could not load the data: '+e.message});
+}
+</script>
+</body>
+</html>
